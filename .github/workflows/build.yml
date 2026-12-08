@@ -13,7 +13,7 @@ jobs:
       - name: ISO yig'uvchi qurollarni o'rnatish
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin mtools
+          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin mtools proot
 
       - name: UZBos Lite 32-bit Live tizimini noldan pishirish
         run: |
@@ -23,9 +23,9 @@ jobs:
           # 1. Debian bazasini tortamiz
           debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
 
-          # 2. XFCE va Wine dvijogini o'rnatamiz
-          chroot /build/rootfs apt-get update
-          chroot /build/rootfs apt-get install -y --no-install-recommends linux-image-686 live-boot systemd-sysv xfce4-panel xfce4-session xfwm4 xfce4-terminal wine32 zenity
+          # 2. Proot yordamida paketlarni o'rnatamiz
+          proot -r /build/rootfs apt-get update
+          proot -r /build/rootfs apt-get install -y --no-install-recommends linux-image-686 live-boot systemd-sysv xfce4-panel xfce4-session xfwm4 xfce4-terminal wine32 zenity
 
           # 3. UZBos pasporti
           echo "UZBos Lite v1.1" > /build/rootfs/etc/issue
@@ -37,18 +37,18 @@ jobs:
           EOF
 
           # 4. Demo foydalanuvchi
-          chroot /build/rootfs useradd -m -s /bin/bash demo || true
-          chroot /build/rootfs bash -c "echo demo:demo | chpasswd"
-          chroot /build/rootfs bash -c "echo root:demo | chpasswd"
+          proot -r /build/rootfs useradd -m -s /bin/bash demo || true
+          proot -r /build/rootfs bash -c "echo demo:demo | chpasswd"
+          proot -r /build/rootfs bash -c "echo root:demo | chpasswd"
 
-          # 5. Yadro fayllari
+          # 5. Yadro fayllarini ISO qutisiga olamiz
           cp /build/rootfs/boot/vmlinuz* /build/iso/casper/vmlinuz
           cp /build/rootfs/boot/initrd.img* /build/iso/casper/initrd.img
 
-          # 6. SquashFS siqish
+          # 6. Tizimni SquashFS qilib siqamiz
           mksquashfs /build/rootfs /build/iso/casper/filesystem.squashfs -comp gzip
 
-          # 7. GRUB menyusi
+          # 7. GRUB yuklagich menyusini yozamiz
           cat << "EOF" > /build/iso/boot/grub/grub.cfg
           set default="0"
           set timeout=5
@@ -66,4 +66,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: UZBos-Lite-v1.1-ISO
-          path: UZBos-Lite-v1.1-ISO/UZBos-Lite-v1.1.iso
+          path: UZBos-Lite-v1.1.iso
