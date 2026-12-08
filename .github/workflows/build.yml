@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Kodlarni yuklash
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: ISO yig'uvchi qurollarni o'rnatish
         run: |
@@ -20,14 +20,14 @@ jobs:
           sudo bash -c '
           mkdir -p /build/rootfs /build/iso/casper /build/iso/boot/grub
 
-          # 1. Toza 32-bit Linux bazasini tortamiz
-          debootstrap --arch=i386 buster /build/rootfs http://deb.debian.org/debian/
+          # 1. Debian bazasini tortamiz
+          debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
 
-          # 2. Ichiga kerakli qismlarni va Wine dvijogini o'rnatamiz
+          # 2. XFCE va Wine dvijogini o'rnatamiz
           chroot /build/rootfs apt-get update
           chroot /build/rootfs apt-get install -y --no-install-recommends linux-image-686 live-boot systemd-sysv xfce4-panel xfce4-session xfwm4 xfce4-terminal wine32 zenity
 
-          # 3. UZBos pasporti va milliy sozlamalarni kiritamiz
+          # 3. UZBos pasporti
           echo "UZBos Lite v1.1" > /build/rootfs/etc/issue
           cat << "EOF" > /build/rootfs/etc/os-release
           NAME="UZBos"
@@ -36,19 +36,19 @@ jobs:
           PRETTY_NAME="UZBos Lite v1.1 (Milliy Tizim)"
           EOF
 
-          # 4. Foydalanuvchini demo / demo qilib ochamiz
+          # 4. Demo foydalanuvchi
           chroot /build/rootfs useradd -m -s /bin/bash demo || true
           chroot /build/rootfs bash -c "echo demo:demo | chpasswd"
           chroot /build/rootfs bash -c "echo root:demo | chpasswd"
 
-          # 5. Yadro fayllarini ISO qutisiga olamiz
+          # 5. Yadro fayllari
           cp /build/rootfs/boot/vmlinuz* /build/iso/casper/vmlinuz
           cp /build/rootfs/boot/initrd.img* /build/iso/casper/initrd.img
 
-          # 6. Tizimni SquashFS qilib siqamiz
+          # 6. SquashFS siqish
           mksquashfs /build/rootfs /build/iso/casper/filesystem.squashfs -comp gzip
 
-          # 7. GRUB yuklagich menyusini yozamiz
+          # 7. GRUB menyusi
           cat << "EOF" > /build/iso/boot/grub/grub.cfg
           set default="0"
           set timeout=5
@@ -58,12 +58,12 @@ jobs:
           }
           EOF
 
-          # 8. Rasmiy UZBos-Lite-v1.1.iso faylini muhrlaymiz!
+          # 8. ISO yaratish
           grub-mkrescue -o UZBos-Lite-v1.1.iso /build/iso
           '
 
       - name: Tayyor ISO faylni yuklab olishga chiqarish
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: UZBos-Lite-v1.1-ISO
-          path: UZBos-Lite-v1.1.iso
+          path: UZBos-Lite-v1.1-ISO/UZBos-Lite-v1.1.iso
