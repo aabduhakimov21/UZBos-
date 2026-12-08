@@ -13,21 +13,73 @@ jobs:
       - name: ISO yig'uvchi qurollarni o'rnatish
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin mtools
+          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin mtools imagemagick
 
-      - name: UZBos Lite 32-bit Live tizimini noldan pishirish
+      - name: UZBos Lite 32-bit Live tizimini to'liq milliy bezaklar bilan pishirish
         run: |
           set -e
-          sudo mkdir -p /build/rootfs /build/iso/casper /build/iso/boot/grub
+          sudo mkdir -p /build/rootfs/build_files /build/iso/casper /build/iso/boot/grub
 
           echo "--> 1. Debian bazasi tortilmoqda..."
           sudo debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
 
-          echo "--> 2. Dasturlar o'rnatilmoqda..."
+          echo "--> 2. Drayverlar, XFCE, Firefox, LibreOffice va Wine o'rnatilmoqda..."
           sudo chroot /build/rootfs apt-get update
-          sudo chroot /build/rootfs apt-get install -y --no-install-recommends linux-image-686 live-boot systemd-sysv xfce4-panel xfce4-session xfwm4 xfce4-terminal wine32 zenity
+          sudo chroot /build/rootfs apt-get install -y --no-install-recommends \
+            linux-image-686 live-boot systemd-sysv \
+            xfce4-panel xfce4-session xfwm4 xfce4-terminal \
+            wine32 zenity firefox-esr libreoffice-writer libreoffice-calc \
+            network-manager pulseaudio alsa-utils neofetch
 
-          echo "--> 3. UZBos pasporti yozilmoqda..."
+          echo "--> 3. UZBos nishoni va dizayni yaratilmoqda..."
+          sudo tee /build/rootfs/usr/share/pixmaps/uzbos.svg > /dev/null << 'SVG_EOF'
+          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+            <rect width="32" height="32" rx="6" fill="#002b36"/>
+            <circle cx="16" cy="16" r="11" fill="#009688" stroke="#d4af37" stroke-width="1.5"/>
+            <text x="16" y="20" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="sans-serif">UZ</text>
+          </svg>
+          SVG_EOF
+          sudo convert /build/rootfs/usr/share/pixmaps/uzbos.svg /build/rootfs/usr/share/pixmaps/uzbos.png 2>/dev/null || true
+
+          echo "--> 4. Terminal uchun Al-Xorazmiy yulduzi (neofetch) qo'shilmoqda..."
+          sudo tee /build/rootfs/root/uzbos_art.txt > /dev/null << 'ART_EOF'
+                 /\
+           __   /  \   __
+           \ \ / /\ \ / /
+            \ V /  \ V /
+            / /\ \  / /\
+           /_/  \ \/  \_\
+                 \  /
+                  \/
+            ╔═════════════════╗
+            ║   U Z B o s     ║
+            ║   L I T E  v1.1 ║
+            ╚═════════════════╝
+              [ Milliy Tizim ]
+          ART_EOF
+          echo "neofetch --ascii ~/uzbos_art.txt --ascii_colors 4 3 2 1" | sudo tee -a /build/rootfs/root/.bashrc > /dev/null
+
+          echo "--> 5. UZBos Tezlatgich va Tizim Pasporti qo'shilmoqda..."
+          sudo tee /build/rootfs/usr/local/bin/uzbos-cleaner > /dev/null << 'CLEAN_EOF'
+          #!/bin/bash
+          sync
+          echo 3 > /proc/sys/vm/drop_caches
+          notify-send "UZBos Tezlatgich" "Xotira tozalandi va tizim tezlashtirildi! 🚀" -i /usr/share/pixmaps/uzbos.svg
+          CLEAN_EOF
+          sudo chmod +x /build/rootfs/usr/local/bin/uzbos-cleaner
+
+          sudo tee /build/rootfs/usr/share/applications/uzbos-cleaner.desktop > /dev/null << 'CLEAN_DESK'
+          [Desktop Entry]
+          Type=Application
+          Name=UZBos Tezlatgich
+          Comment=Xotirani tozalash va tizimni tezlashtirish
+          Exec=/usr/local/bin/uzbos-cleaner
+          Icon=/usr/share/pixmaps/uzbos.svg
+          Terminal=false
+          Categories=System;
+          CLEAN_DESK
+
+          echo "--> 6. Zorin nomlarini UZBos ga o'zgartiramiz (Rebrending)..."
           echo "UZBos Lite v1.1" | sudo tee /build/rootfs/etc/issue > /dev/null
           sudo tee /build/rootfs/etc/os-release > /dev/null << 'OS_EOF'
           NAME="UZBos"
@@ -36,33 +88,34 @@ jobs:
           PRETTY_NAME="UZBos Lite v1.1 (Milliy Tizim)"
           OS_EOF
 
-          echo "--> 4. Demo foydalanuvchi ochilmoqda..."
+          echo "--> 7. Demo foydalanuvchi ochilmoqda..."
           sudo chroot /build/rootfs useradd -m -s /bin/bash demo || true
           sudo chroot /build/rootfs bash -c "echo 'demo:demo' | chpasswd"
           sudo chroot /build/rootfs bash -c "echo 'root:demo' | chpasswd"
 
-          echo "--> 5. Yadro fayllari olinmoqda..."
+          echo "--> 8. Yadro fayllari olinmoqda..."
           sudo cp /build/rootfs/boot/vmlinuz* /build/iso/casper/vmlinuz
           sudo cp /build/rootfs/boot/initrd.img* /build/iso/casper/initrd.img
 
-          echo "--> 6. Tizim SquashFS qilib siqilmoqda..."
+          echo "--> 9. Tizim SquashFS qilib siqilmoqda..."
           sudo mksquashfs /build/rootfs /build/iso/casper/filesystem.squashfs -comp gzip
 
-          echo "--> 7. GRUB menyusi yaratilmoqda..."
+          echo "--> 10. GRUB menyusi yaratilmoqda..."
           sudo tee /build/iso/boot/grub/grub.cfg > /dev/null << 'GRUB_EOF'
           set default="0"
           set timeout=5
-          menuentry "UZBos Lite v1.1 Live" {
-              linux /casper/vmlinuz boot=live quiet splash ---
+          menuentry "UZBos Lite v1.1 Live (Milliy Tizim)" {
+              set gfxpayload=keep
+              linux /casper/vmlinuz boot=live quiet splash i915.modeset=1 ---
               initrd /casper/initrd.img
           }
           GRUB_EOF
 
-          echo "--> 8. ISO yaratilmoqda..."
+          echo "--> 11. Mukammal UZBos ISO yaratilmoqda..."
           sudo grub-mkrescue -o UZBos-Lite-v1.1.iso /build/iso
 
       - name: Tayyor ISO faylni yuklab olishga chiqarish
         uses: actions/upload-artifact@v4
         with:
           name: UZBos-Lite-v1.1-ISO
-          path: UZBos-Lite-v1.1.iso
+          path: UZBos-Lite-v1.1-ISO/UZBos-Lite-v1.1.iso
