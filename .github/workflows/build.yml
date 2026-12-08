@@ -18,14 +18,28 @@ jobs:
       - name: UZBos Lite 32-bit Live tizimini to'liq milliy bezaklar bilan pishirish
         run: |
           set -e
-          sudo mkdir -p /build/rootfs/build_files /build/iso/casper /build/iso/boot/grub
+          sudo mkdir -p /build/rootfs/build_files /build/iso/casper /build/iso/boot/grub UZBos-Lite-v1.1-ISO
+
+          cleanup_mounts() {
+            for mp in /build/rootfs/dev/pts /build/rootfs/dev /build/rootfs/proc /build/rootfs/sys; do
+              if mountpoint -q "$mp"; then
+                sudo umount -lf "$mp" || true
+              fi
+            done
+          }
+          trap cleanup_mounts EXIT
 
           echo "--> 1. Debian bazasi tortilmoqda..."
           sudo debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
 
+          sudo mount --bind /dev /build/rootfs/dev
+          sudo mount --bind /dev/pts /build/rootfs/dev/pts
+          sudo mount -t proc proc /build/rootfs/proc
+          sudo mount -t sysfs sys /build/rootfs/sys
+
           echo "--> 2. Drayverlar, XFCE, Firefox, LibreOffice va Wine o'rnatilmoqda..."
-          sudo chroot /build/rootfs apt-get update
-          sudo chroot /build/rootfs apt-get install -y --no-install-recommends \
+          sudo chroot /build/rootfs env DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo chroot /build/rootfs env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             linux-image-686 live-boot systemd-sysv \
             xfce4-panel xfce4-session xfwm4 xfce4-terminal \
             wine32 zenity firefox-esr libreoffice-writer libreoffice-calc \
@@ -93,6 +107,8 @@ jobs:
           sudo chroot /build/rootfs bash -c "echo 'demo:demo' | chpasswd"
           sudo chroot /build/rootfs bash -c "echo 'root:demo' | chpasswd"
 
+          cleanup_mounts
+
           echo "--> 8. Yadro fayllari olinmoqda..."
           sudo cp /build/rootfs/boot/vmlinuz* /build/iso/casper/vmlinuz
           sudo cp /build/rootfs/boot/initrd.img* /build/iso/casper/initrd.img
@@ -112,7 +128,8 @@ jobs:
           GRUB_EOF
 
           echo "--> 11. Mukammal UZBos ISO yaratilmoqda..."
-          sudo grub-mkrescue -o UZBos-Lite-v1.1.iso /build/iso
+          sudo grub-mkrescue -o UZBos-Lite-v1.1-ISO/UZBos-Lite-v1.1.iso /build/iso
+          ls -lh UZBos-Lite-v1.1-ISO/UZBos-Lite-v1.1.iso
 
       - name: Tayyor ISO faylni yuklab olishga chiqarish
         uses: actions/upload-artifact@v4
