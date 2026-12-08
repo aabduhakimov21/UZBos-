@@ -13,58 +13,53 @@ jobs:
       - name: ISO yig'uvchi qurollarni o'rnatish
         run: |
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin mtools genisoimage
+          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin mtools
 
       - name: UZBos Lite 32-bit Live tizimini noldan pishirish
         run: |
-          sudo bash -c '
-          mkdir -p /build/iso/casper /build/iso/boot/grub
+          set -e
+          sudo mkdir -p /build/rootfs /build/iso/casper /build/iso/boot/grub
 
-          echo "--> Minimal ildiz papka yaratilmoqda..."
-          mkdir -p /build/rootfs
-          cd /build/rootfs
-          apt-get install -y debootstrap
-          debootstrap --arch=i386 --variant=minbase bookworm . http://deb.debian.org/debian/
+          echo "--> 1. Debian bazasi tortilmoqda..."
+          sudo debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
 
-          echo "--> Kerakli dasturlar o'rnatilmoqda..."
-          chroot . apt-get update
-          chroot . apt-get install -y --no-install-recommends linux-image-686 live-boot systemd-sysv xfce4-panel xfce4-session xfwm4 xfce4-terminal wine32 zenity
+          echo "--> 2. Dasturlar o'rnatilmoqda..."
+          sudo chroot /build/rootfs apt-get update
+          sudo chroot /build/rootfs apt-get install -y --no-install-recommends linux-image-686 live-boot systemd-sysv xfce4-panel xfce4-session xfwm4 xfce4-terminal wine32 zenity
 
-          echo "--> UZBos pasporti yozilmoqda..."
-          echo "UZBos Lite v1.1" > etc/issue
-          cat << "EOF" > etc/os-release
+          echo "--> 3. UZBos pasporti yozilmoqda..."
+          echo "UZBos Lite v1.1" | sudo tee /build/rootfs/etc/issue > /dev/null
+          sudo tee /build/rootfs/etc/os-release > /dev/null << 'OS_EOF'
           NAME="UZBos"
           VERSION="1.1 Lite"
           ID="uzbos"
           PRETTY_NAME="UZBos Lite v1.1 (Milliy Tizim)"
-          EOF
+          OS_EOF
 
-          echo "--> Demo foydalanuvchi ochilmoqda..."
-          useradd -m -s /bin/bash demo || true
-          echo "demo:demo" | chpasswd
-          echo "root:demo" | chpasswd
+          echo "--> 4. Demo foydalanuvchi ochilmoqda..."
+          sudo chroot /build/rootfs useradd -m -s /bin/bash demo || true
+          sudo chroot /build/rootfs bash -c "echo 'demo:demo' | chpasswd"
+          sudo chroot /build/rootfs bash -c "echo 'root:demo' | chpasswd"
 
-          echo "--> Yadro fayllari olinmoqda..."
-          cp boot/vmlinuz* /build/iso/casper/vmlinuz
-          cp boot/initrd.img* /build/iso/casper/initrd.img
+          echo "--> 5. Yadro fayllari olinmoqda..."
+          sudo cp /build/rootfs/boot/vmlinuz* /build/iso/casper/vmlinuz
+          sudo cp /build/rootfs/boot/initrd.img* /build/iso/casper/initrd.img
 
-          echo "--> Tizim SquashFS qilib siqilmoqda..."
-          cd /
-          mksquashfs /build/rootfs /build/iso/casper/filesystem.squashfs -comp gzip
+          echo "--> 6. Tizim SquashFS qilib siqilmoqda..."
+          sudo mksquashfs /build/rootfs /build/iso/casper/filesystem.squashfs -comp gzip
 
-          echo "--> GRUB menyusi yozilmoqda..."
-          cat << "EOF" > /build/iso/boot/grub/grub.cfg
+          echo "--> 7. GRUB menyusi yaratilmoqda..."
+          sudo tee /build/iso/boot/grub/grub.cfg > /dev/null << 'GRUB_EOF'
           set default="0"
           set timeout=5
           menuentry "UZBos Lite v1.1 Live" {
               linux /casper/vmlinuz boot=live quiet splash ---
               initrd /casper/initrd.img
           }
-          EOF
+          GRUB_EOF
 
-          echo "--> ISO fayl muhrlanmoqda..."
-          grub-mkrescue -o UZBos-Lite-v1.1.iso /build/iso
-          '
+          echo "--> 8. ISO yaratilmoqda..."
+          sudo grub-mkrescue -o UZBos-Lite-v1.1.iso /build/iso
 
       - name: Tayyor ISO faylni yuklab olishga chiqarish
         uses: actions/upload-artifact@v4
