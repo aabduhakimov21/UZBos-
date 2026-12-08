@@ -13,42 +13,46 @@ jobs:
       - name: ISO yig'uvchi qurollarni o'rnatish
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin mtools proot
+          sudo apt-get install -y squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin mtools genisoimage
 
       - name: UZBos Lite 32-bit Live tizimini noldan pishirish
         run: |
           sudo bash -c '
-          mkdir -p /build/rootfs /build/iso/casper /build/iso/boot/grub
+          mkdir -p /build/iso/casper /build/iso/boot/grub
 
-          # 1. Debian bazasini tortamiz
-          debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
+          echo "--> Minimal ildiz papka yaratilmoqda..."
+          mkdir -p /build/rootfs
+          cd /build/rootfs
+          apt-get install -y debootstrap
+          debootstrap --arch=i386 --variant=minbase bookworm . http://deb.debian.org/debian/
 
-          # 2. Proot yordamida paketlarni o'rnatamiz
-          proot -r /build/rootfs apt-get update
-          proot -r /build/rootfs apt-get install -y --no-install-recommends linux-image-686 live-boot systemd-sysv xfce4-panel xfce4-session xfwm4 xfce4-terminal wine32 zenity
+          echo "--> Kerakli dasturlar o'rnatilmoqda..."
+          chroot . apt-get update
+          chroot . apt-get install -y --no-install-recommends linux-image-686 live-boot systemd-sysv xfce4-panel xfce4-session xfwm4 xfce4-terminal wine32 zenity
 
-          # 3. UZBos pasporti
-          echo "UZBos Lite v1.1" > /build/rootfs/etc/issue
-          cat << "EOF" > /build/rootfs/etc/os-release
+          echo "--> UZBos pasporti yozilmoqda..."
+          echo "UZBos Lite v1.1" > etc/issue
+          cat << "EOF" > etc/os-release
           NAME="UZBos"
           VERSION="1.1 Lite"
           ID="uzbos"
           PRETTY_NAME="UZBos Lite v1.1 (Milliy Tizim)"
           EOF
 
-          # 4. Demo foydalanuvchi
-          proot -r /build/rootfs useradd -m -s /bin/bash demo || true
-          proot -r /build/rootfs bash -c "echo demo:demo | chpasswd"
-          proot -r /build/rootfs bash -c "echo root:demo | chpasswd"
+          echo "--> Demo foydalanuvchi ochilmoqda..."
+          useradd -m -s /bin/bash demo || true
+          echo "demo:demo" | chpasswd
+          echo "root:demo" | chpasswd
 
-          # 5. Yadro fayllarini ISO qutisiga olamiz
-          cp /build/rootfs/boot/vmlinuz* /build/iso/casper/vmlinuz
-          cp /build/rootfs/boot/initrd.img* /build/iso/casper/initrd.img
+          echo "--> Yadro fayllari olinmoqda..."
+          cp boot/vmlinuz* /build/iso/casper/vmlinuz
+          cp boot/initrd.img* /build/iso/casper/initrd.img
 
-          # 6. Tizimni SquashFS qilib siqamiz
+          echo "--> Tizim SquashFS qilib siqilmoqda..."
+          cd /
           mksquashfs /build/rootfs /build/iso/casper/filesystem.squashfs -comp gzip
 
-          # 7. GRUB yuklagich menyusini yozamiz
+          echo "--> GRUB menyusi yozilmoqda..."
           cat << "EOF" > /build/iso/boot/grub/grub.cfg
           set default="0"
           set timeout=5
@@ -58,7 +62,7 @@ jobs:
           }
           EOF
 
-          # 8. ISO yaratish
+          echo "--> ISO fayl muhrlanmoqda..."
           grub-mkrescue -o UZBos-Lite-v1.1.iso /build/iso
           '
 
