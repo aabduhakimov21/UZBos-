@@ -15,15 +15,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin grub-efi-amd64-bin mtools imagemagick
 
-      - name: UZBos Lite tizimini xatosiz pishirish
+      - name: UZBos Lite va Calamares tizimini yig'ish
         run: |
           set -e
           sudo mkdir -p /build/rootfs /build/iso/live /build/iso/boot/grub /build/iso/.disk
 
-          echo "--> 1. Debian 12 (32-bit) bazasi yuklanmoqda..."
           sudo debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
 
-          echo "--> 2. Chroot tizimi tayyorlanmoqda..."
           sudo cp -f /etc/resolv.conf /build/rootfs/etc/resolv.conf
           echo -e '#!/bin/sh\nexit 101' | sudo tee /build/rootfs/usr/sbin/policy-rc.d > /dev/null
           sudo chmod +x /build/rootfs/usr/sbin/policy-rc.d
@@ -33,30 +31,27 @@ jobs:
           sudo mount -t proc proc /build/rootfs/proc
           sudo mount -t sysfs sysfs /build/rootfs/sys
 
-          echo "--> 3. Yadro, XFCE, Drayverlar, LibreOffice, Firefox va Wine o'rnatilmoqda..."
+          # grub-pc o'rnatishda to'xtab qolmasligi uchun oldindan ruxsat beramiz
+          echo "grub-pc grub-pc/install_devices_empty boolean true" | sudo chroot /build/rootfs debconf-set-selections
+
           sudo chroot /build/rootfs apt-get update
           sudo DEBIAN_FRONTEND=noninteractive chroot /build/rootfs apt-get install -y --no-install-recommends \
-            linux-image-686 live-boot live-config live-config-systemd systemd-sysv sudo locales \
-            xserver-xorg xserver-xorg-video-all xserver-xorg-input-all xinit lightdm lightdm-gtk-greeter \
+            linux-image-686 live-boot systemd-sysv sudo locales \
+            xserver-xorg xserver-xorg-core xserver-xorg-legacy xserver-xorg-video-all xserver-xorg-input-all \
+            libgl1-mesa-dri xinit lightdm lightdm-gtk-greeter \
             xfce4 xfce4-terminal dbus-x11 \
             wine zenity libnotify-bin firefox-esr \
             libreoffice-writer libreoffice-calc libreoffice-impress \
             network-manager network-manager-gnome wireless-tools wpasupplicant \
-            pulseaudio alsa-utils neofetch
+            pulseaudio alsa-utils neofetch \
+            calamares calamares-settings-debian grub-pc grub-pc-bin grub2-common dosfstools e2fsprogs parted os-prober
 
+          sudo chroot /build/rootfs systemctl set-default graphical.target
+          sudo chroot /build/rootfs systemctl enable lightdm
+          sudo chroot /build/rootfs systemctl enable NetworkManager
           sudo chroot /build/rootfs update-alternatives --set x-session-manager /usr/bin/xfce4-session || true
-          sudo chroot /build/rootfs apt-get clean
-          sudo rm -f /build/rootfs/usr/sbin/policy-rc.d
 
-          echo "--> 4. Tizim bog'lamalari xavfsiz uzilmoqda..."
-          sudo umount -lf /build/rootfs/dev/pts || true
-          sudo umount -lf /build/rootfs/dev || true
-          sudo umount -lf /build/rootfs/proc || true
-          sudo umount -lf /build/rootfs/sys || true
-
-          echo "--> 5. Rasmlar va logotiplar biriktirilmoqda..."
-          sudo mkdir -p /build/rootfs/usr/share/backgrounds/uzbos
-          sudo mkdir -p /build/rootfs/usr/share/pixmaps
+          sudo mkdir -p /build/rootfs/usr/share/backgrounds/uzbos /build/rootfs/usr/share/pixmaps /build/rootfs/UZBos /build/rootfs/etc/skel/Desktop /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml /build/rootfs/etc/xdg/autostart /build/rootfs/etc/lightdm/lightdm.conf.d
 
           if [ -f "fon.jpg" ]; then
               sudo cp -f fon.jpg /build/rootfs/usr/share/backgrounds/uzbos/fon.jpg
@@ -76,8 +71,6 @@ jobs:
           SVG_EOF
           fi
 
-          # XFCE ish stoli foni
-          sudo mkdir -p /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml
           sudo tee /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml > /dev/null << 'XFCE_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <channel name="xfce4-desktop" version="1.0">
@@ -95,15 +88,19 @@ jobs:
           </channel>
           XFCE_EOF
 
-          # LightDM kirish ekrani sozlamasi
-          sudo mkdir -p /build/rootfs/etc/lightdm
           sudo tee /build/rootfs/etc/lightdm/lightdm-gtk-greeter.conf > /dev/null << 'GREET_EOF'
           [greeter]
           background = /usr/share/backgrounds/uzbos/fon.jpg
           default-user-image = /usr/share/pixmaps/uzbos-logo.svg
           GREET_EOF
 
-          echo "--> 6. Yangi 28 harfli alifbo (ö, ğ, ş, ç) avto-yuklash..."
+          sudo tee /build/rootfs/etc/lightdm/lightdm.conf.d/01-uzbos.conf > /dev/null << 'AUTO_EOF'
+          [Seat:*]
+          autologin-user=demo
+          autologin-user-timeout=0
+          user-session=xfce
+          AUTO_EOF
+
           sudo tee /build/rootfs/etc/uzbos_xmodmap > /dev/null << 'KEY_EOF'
           keycode 34 = odiaeresis Odiaeresis
           keycode 35 = gbreve Gbreve
@@ -111,7 +108,6 @@ jobs:
           keycode 49 = ccedilla Ccedilla
           KEY_EOF
 
-          sudo mkdir -p /build/rootfs/etc/xdg/autostart
           sudo tee /build/rootfs/etc/xdg/autostart/uzbos-keys.desktop > /dev/null << 'AUTO_KEY'
           [Desktop Entry]
           Type=Application
@@ -119,9 +115,6 @@ jobs:
           Exec=xmodmap /etc/uzbos_xmodmap
           Hidden=false
           AUTO_KEY
-
-          echo "--> 7. UZBos dasturlari va Landing sahifa..."
-          sudo mkdir -p /build/rootfs/UZBos /build/rootfs/usr/share/uzbos /build/rootfs/etc/skel/Desktop
 
           sudo tee /build/rootfs/UZBos/uzbos-runner.sh > /dev/null << 'RUN_EOF'
           #!/bin/bash
@@ -134,7 +127,7 @@ jobs:
           #!/bin/bash
           sync
           echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
-          notify-send "UZBos Tezlatgich" "Xotira tozalandi va tizim tezlashtirildi!" -i /usr/share/pixmaps/uzbos-logo.svg
+          notify-send "UZBos Tezlatgich" "Xotira tozalandi!" -i /usr/share/pixmaps/uzbos-logo.svg
           CLEAN_EOF
           sudo chmod +x /build/rootfs/usr/local/bin/uzbos-cleaner
 
@@ -143,12 +136,23 @@ jobs:
           VENDOR=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)
           PRODUCT=$(cat /sys/class/dmi/id/product_name 2>/dev/null)
           DEVICE="$VENDOR $PRODUCT"
-          [ -z "$(echo $DEVICE | xargs)" ] && DEVICE="Universal Kompyuter"
+          [ -z "$(echo $DEVICE | xargs)" ] && DEVICE="Kompyuter"
           CPU=$(grep -m1 "model name" /proc/cpuinfo 2>/dev/null | cut -d: -f2 | sed 's/^[ \t]*//')
           RAM_TOTAL=$(free -h 2>/dev/null | awk '/^Mem:/ {print $2}')
-          zenity --info --title="UZBos Lite — Tizim Pasporti" --width=430 --text="<big><b>UZBos Lite v1.1</b></big>\n\n<b>Qurilma:</b> $DEVICE\n<b>Protsessor:</b> $CPU\n<b>Xotira:</b> $RAM_TOTAL\n<b>Alifbo:</b> 28 harfli yangi O'zbek Lotin (2026)\n\n<i>Muallif: Abdumalik Abduhakimov</i>"
+          zenity --info --title="UZBos Lite — Tizim Pasporti" --width=430 --text="<big><b>UZBos Lite v1.1</b></big>\n\n<b>Qurilma:</b> $DEVICE\n<b>Protsessor:</b> $CPU\n<b>Xotira:</b> $RAM_TOTAL\n<b>Alifbo:</b> 28 harfli yangi O'zbek Lotin\n\n<i>Muallif: Abdumalik Abduhakimov</i>"
           ABOUT_EOF
           sudo chmod +x /build/rootfs/usr/local/bin/uzbos-about
+
+          # Calamares X11 xatosiz ishga tushishi uchun maxsus ochgich
+          sudo tee /build/rootfs/usr/local/bin/install-uzbos > /dev/null << 'INST_EOF'
+          #!/bin/bash
+          xhost +local: >/dev/null 2>&1 || true
+          sudo -E calamares
+          INST_EOF
+          sudo chmod +x /build/rootfs/usr/local/bin/install-uzbos
+
+          # Calamares brending nomini UZBos Lite ga o'zgartirish
+          sudo sed -i 's/Debian/UZBos Lite/g' /build/rootfs/etc/calamares/branding/*/branding.desc /build/rootfs/usr/share/calamares/branding/*/branding.desc 2>/dev/null || true
 
           sudo tee /build/rootfs/etc/skel/Desktop/Boshlash.txt > /dev/null << 'TXT_EOF'
           Qadrli Foydalanuvchi!
@@ -180,9 +184,21 @@ jobs:
           Icon=/usr/share/pixmaps/uzbos-logo.svg
           Terminal=false
           DESK_EOF2
+
+          sudo tee /build/rootfs/etc/skel/Desktop/install-uzbos.desktop > /dev/null << 'DESK_INST'
+          [Desktop Entry]
+          Type=Application
+          Name=UZBos O'rnatish (SSD/HDD)
+          Comment=UZBos Lite tizimini doimiy diskka o'rnatish
+          Exec=/usr/local/bin/install-uzbos
+          Icon=/usr/share/pixmaps/uzbos-logo.svg
+          Terminal=false
+          Categories=System;
+          DESK_INST
           sudo chmod +x /build/rootfs/etc/skel/Desktop/*.desktop
 
-          echo "--> 8. Tizim pasporti va ISO qadoqlash..."
+          echo "uzbos" | sudo tee /build/rootfs/etc/hostname > /dev/null
+          echo "127.0.1.1 uzbos" | sudo tee -a /build/rootfs/etc/hosts > /dev/null
           echo "UZBos Lite v1.1" | sudo tee /build/rootfs/etc/issue > /dev/null
           sudo tee /build/rootfs/etc/os-release > /dev/null << 'OS_EOF'
           NAME="UZBos"
@@ -191,6 +207,30 @@ jobs:
           PRETTY_NAME="UZBos Lite v1.1"
           OS_EOF
           echo "UZBos Lite v1.1" | sudo tee /build/iso/.disk/info > /dev/null
+
+          sudo chroot /build/rootfs groupadd -r autologin || true
+          sudo chroot /build/rootfs useradd -m -u 1000 -s /bin/bash -G sudo,audio,video,netdev,plugdev,autologin demo
+          sudo chroot /build/rootfs bash -c "echo 'demo:demo' | chpasswd"
+          sudo chroot /build/rootfs bash -c "echo 'root:demo' | chpasswd"
+          echo "demo ALL=(ALL) NOPASSWD: ALL" | sudo tee /build/rootfs/etc/sudoers.d/uzbos > /dev/null
+          sudo chmod 440 /build/rootfs/etc/sudoers.d/uzbos
+          sudo cp -r /build/rootfs/etc/skel/. /build/rootfs/home/demo/
+          sudo chroot /build/rootfs chown -R demo:demo /home/demo
+
+          # Tekshiruv: agar demo, xfce4, lightdm yoki calamares bo'lmasa jarayon to'xtaydi
+          sudo chroot /build/rootfs id demo
+          test -f /build/rootfs/usr/bin/xfce4-session
+          test -f /build/rootfs/usr/sbin/lightdm
+          test -f /build/rootfs/usr/bin/calamares
+          test -f /build/rootfs/usr/bin/wine
+
+          sudo chroot /build/rootfs apt-get clean
+          sudo rm -f /build/rootfs/usr/sbin/policy-rc.d
+
+          sudo umount -lf /build/rootfs/dev/pts || true
+          sudo umount -lf /build/rootfs/dev || true
+          sudo umount -lf /build/rootfs/proc || true
+          sudo umount -lf /build/rootfs/sys || true
 
           sudo cp /build/rootfs/boot/vmlinuz* /build/iso/live/vmlinuz
           sudo cp /build/rootfs/boot/initrd.img* /build/iso/live/initrd.img
@@ -208,7 +248,7 @@ jobs:
           fi
 
           menuentry "UZBos Lite v1.1 Live" {
-              linux /live/vmlinuz boot=live components username=demo hostname=uzbos ---
+              linux /live/vmlinuz boot=live ---
               initrd /live/initrd.img
           }
           GRUB_EOF
