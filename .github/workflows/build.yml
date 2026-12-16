@@ -219,10 +219,7 @@ jobs:
 
           # Tekshiruv: agar demo, xfce4, lightdm yoki calamares bo'lmasa jarayon to'xtaydi
           sudo chroot /build/rootfs id demo
-          test -f /build/rootfs/usr/bin/xfce4-session
-          test -f /build/rootfs/usr/sbin/lightdm
-          test -f /build/rootfs/usr/bin/calamares
-          test -f /build/rootfs/usr/bin/wine
+          sudo chroot /build/rootfs bash -c "test -e /usr/bin/xfce4-session && test -e /usr/sbin/lightdm && test -e /usr/bin/calamares && test -e /usr/bin/wine"
 
           sudo chroot /build/rootfs apt-get clean
           sudo rm -f /build/rootfs/usr/sbin/policy-rc.d
