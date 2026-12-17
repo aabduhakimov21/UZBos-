@@ -1,4 +1,4 @@
-name: Build UZBos Lite ISO
+name: Build UZBos Lite PRO ISO
 
 on:
   workflow_dispatch:
@@ -15,12 +15,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-ia32-bin grub-efi-amd64-bin mtools imagemagick
 
-      - name: UZBos Lite va Calamares tizimini yig'ish
+      - name: Zamonaviy UZBos Lite tizimini noldan pishirish
         run: |
           set -e
           sudo mkdir -p /build/rootfs /build/iso/live /build/iso/boot/grub /build/iso/.disk
 
+          echo "--> 1. Debian 12 (32-bit) bazasi yuklanmoqda..."
           sudo debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
+
+          echo "--> 2. Barcha drayverlar uchun non-free-firmware omborlari yoqilmoqda..."
+          sudo tee /build/rootfs/etc/apt/sources.list > /dev/null << 'SRC_EOF'
+          deb http://deb.debian.org/debian/ bookworm main contrib non-free non-free-firmware
+          deb http://deb.debian.org/debian/ bookworm-updates main contrib non-free non-free-firmware
+          deb http://security.debian.org/debian-security bookworm-security main contrib non-free non-free-firmware
+          SRC_EOF
 
           sudo cp -f /etc/resolv.conf /build/rootfs/etc/resolv.conf
           echo -e '#!/bin/sh\nexit 101' | sudo tee /build/rootfs/usr/sbin/policy-rc.d > /dev/null
@@ -31,27 +39,32 @@ jobs:
           sudo mount -t proc proc /build/rootfs/proc
           sudo mount -t sysfs sysfs /build/rootfs/sys
 
-          # grub-pc o'rnatishda to'xtab qolmasligi uchun oldindan ruxsat beramiz
           echo "grub-pc grub-pc/install_devices_empty boolean true" | sudo chroot /build/rootfs debconf-set-selections
 
+          echo "--> 3. Barcha drayverlar, Zamonaviy UI, Dasturlar va Calamares o'rnatilmoqda..."
           sudo chroot /build/rootfs apt-get update
           sudo DEBIAN_FRONTEND=noninteractive chroot /build/rootfs apt-get install -y --no-install-recommends \
-            linux-image-686 live-boot systemd-sysv sudo locales \
-            xserver-xorg xserver-xorg-core xserver-xorg-legacy xserver-xorg-video-all xserver-xorg-input-all \
-            libgl1-mesa-dri xinit lightdm lightdm-gtk-greeter \
-            xfce4 xfce4-terminal dbus-x11 \
-            wine zenity libnotify-bin firefox-esr \
+            linux-image-686 live-boot systemd-sysv sudo locales pciutils \
+            xserver-xorg xserver-xorg-core xserver-xorg-legacy xserver-xorg-video-all \
+            xserver-xorg-video-intel xserver-xorg-video-vesa xserver-xorg-video-fbdev xserver-xorg-input-all \
+            libgl1-mesa-dri xinit x11-xserver-utils librsvg2-common lightdm lightdm-gtk-greeter \
+            xfce4 xfce4-whiskermenu-plugin xfce4-terminal dbus-x11 \
+            arc-theme papirus-icon-theme fonts-dejavu fonts-liberation \
+            firmware-linux firmware-linux-nonfree firmware-iwlwifi firmware-atheros firmware-realtek firmware-brcm80211 \
+            network-manager network-manager-gnome wireless-tools wpasupplicant bluez blueman \
+            pulseaudio pavucontrol alsa-utils \
+            wine zenity libnotify-bin firefox-esr vlc gimp file-roller mousepad neofetch \
             libreoffice-writer libreoffice-calc libreoffice-impress \
-            network-manager network-manager-gnome wireless-tools wpasupplicant \
-            pulseaudio alsa-utils neofetch \
             calamares calamares-settings-debian grub-pc grub-pc-bin grub2-common dosfstools e2fsprogs parted os-prober
 
           sudo chroot /build/rootfs systemctl set-default graphical.target
           sudo chroot /build/rootfs systemctl enable lightdm
           sudo chroot /build/rootfs systemctl enable NetworkManager
+          sudo chroot /build/rootfs systemctl enable bluetooth || true
           sudo chroot /build/rootfs update-alternatives --set x-session-manager /usr/bin/xfce4-session || true
 
-          sudo mkdir -p /build/rootfs/usr/share/backgrounds/uzbos /build/rootfs/usr/share/pixmaps /build/rootfs/UZBos /build/rootfs/etc/skel/Desktop /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml /build/rootfs/etc/xdg/autostart /build/rootfs/etc/lightdm/lightdm.conf.d
+          echo "--> 4. Rasmlar va SVG nishonlar tayyorlanmoqda..."
+          sudo mkdir -p /build/rootfs/usr/share/backgrounds/uzbos /build/rootfs/usr/share/pixmaps /build/rootfs/UZBos /build/rootfs/etc/skel/Desktop /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml /build/rootfs/etc/xdg/xfce4/panel /build/rootfs/etc/xdg/autostart /build/rootfs/etc/lightdm/lightdm.conf.d /build/rootfs/etc/X11/xorg.conf.d
 
           if [ -f "fon.jpg" ]; then
               sudo cp -f fon.jpg /build/rootfs/usr/share/backgrounds/uzbos/fon.jpg
@@ -70,28 +83,120 @@ jobs:
           </svg>
           SVG_EOF
           fi
+          sudo convert -background none -resize 64x64 /build/rootfs/usr/share/pixmaps/uzbos-logo.svg /build/rootfs/usr/share/pixmaps/uzbos-logo.png 2>/dev/null || sudo cp /build/rootfs/usr/share/pixmaps/uzbos-logo.svg /build/rootfs/usr/share/pixmaps/uzbos-logo.png
 
-          sudo tee /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml > /dev/null << 'XFCE_EOF'
+          echo "--> 5. Zorin / Windows 10 uslubidagi yagona pastki panel va Arc-Dark dizayni..."
+          sudo tee /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml > /dev/null << 'XSET_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
-          <channel name="xfce4-desktop" version="1.0">
-            <property name="backdrop" type="empty">
-              <property name="screen0" type="empty">
-                <property name="monitor0" type="empty">
-                  <property name="workspace0" type="empty">
-                    <property name="color-style" type="int" value="0"/>
-                    <property name="image-style" type="int" value="5"/>
-                    <property name="last-image" type="string" value="/usr/share/backgrounds/uzbos/fon.jpg"/>
-                  </property>
+          <channel name="xsettings" version="1.0">
+            <property name="Net" type="empty">
+              <property name="ThemeName" type="string" value="Arc-Dark"/>
+              <property name="IconThemeName" type="string" value="Papirus-Dark"/>
+            </property>
+          </channel>
+          XSET_EOF
+
+          sudo tee /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml > /dev/null << 'XFWM_EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <channel name="xfwm4" version="1.0">
+            <property name="general" type="empty">
+              <property name="theme" type="string" value="Arc-Dark"/>
+            </property>
+          </channel>
+          XFWM_EOF
+
+          sudo tee /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml > /dev/null << 'PANEL_EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <channel name="xfce4-panel" version="1.0">
+            <property name="configver" type="int" value="2"/>
+            <property name="panels" type="array">
+              <value type="int" value="1"/>
+              <property name="dark-mode" type="bool" value="true"/>
+              <property name="panel-1" type="empty">
+                <property name="position" type="string" value="p=8;x=640;y=780"/>
+                <property name="length" type="uint" value="100"/>
+                <property name="position-locked" type="bool" value="true"/>
+                <property name="size" type="uint" value="42"/>
+                <property name="background-style" type="uint" value="1"/>
+                <property name="background-rgba" type="array">
+                  <value type="double" value="0.06"/>
+                  <value type="double" value="0.09"/>
+                  <value type="double" value="0.16"/>
+                  <value type="double" value="0.92"/>
+                </property>
+                <property name="plugin-ids" type="array">
+                  <value type="int" value="1"/>
+                  <value type="int" value="2"/>
+                  <value type="int" value="3"/>
+                  <value type="int" value="4"/>
+                  <value type="int" value="5"/>
+                  <value type="int" value="6"/>
                 </property>
               </property>
             </property>
+            <property name="plugins" type="empty">
+              <property name="plugin-1" type="string" value="whiskermenu"/>
+              <property name="plugin-2" type="string" value="tasklist"/>
+              <property name="plugin-3" type="string" value="separator">
+                <property name="expand" type="bool" value="true"/>
+                <property name="style" type="uint" value="0"/>
+              </property>
+              <property name="plugin-4" type="string" value="systray"/>
+              <property name="plugin-5" type="string" value="pulseaudio"/>
+              <property name="plugin-6" type="string" value="clock"/>
+            </property>
           </channel>
-          XFCE_EOF
+          PANEL_EOF
 
+          sudo tee /build/rootfs/etc/xdg/xfce4/panel/whiskermenu-1.rc > /dev/null << 'WHISK_EOF'
+          button-icon=/usr/share/pixmaps/uzbos-logo.png
+          button-title= UZBos
+          show-button-icon=true
+          show-button-title=true
+          favorites=xfce4-web-browser.desktop,libreoffice-writer.desktop,xfce4-terminal.desktop,thunar.desktop
+          WHISK_EOF
+
+          echo "--> 6. Intel 945 Glamor muammosini avtomatik tuzatuvchi himoya..."
+          sudo tee /build/rootfs/etc/X11/Xwrapper.config > /dev/null << 'XWRAP_EOF'
+          allowed_users=anybody
+          needs_root_rights=yes
+          XWRAP_EOF
+
+          sudo tee /build/rootfs/usr/local/bin/uzbos-gpu-fix > /dev/null << 'GPU_EOF'
+          #!/bin/bash
+          if lspci | grep -qiE "82945|945GM|915GM|965GM"; then
+              cat << 'XCONF' > /etc/X11/xorg.conf.d/20-noglamor.conf
+          Section "Device"
+            Identifier "Card0"
+            Driver "modesetting"
+            Option "AccelMethod" "none"
+          EndSection
+          XCONF
+          fi
+          GPU_EOF
+          sudo chmod +x /build/rootfs/usr/local/bin/uzbos-gpu-fix
+
+          sudo tee /build/rootfs/etc/systemd/system/uzbos-gpu.service > /dev/null << 'GPUSVC_EOF'
+          [Unit]
+          Description=UZBos Legacy Intel GPU Fix
+          Before=lightdm.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/bin/uzbos-gpu-fix
+
+          [Install]
+          WantedBy=multi-user.target
+          GPUSVC_EOF
+          sudo chroot /build/rootfs systemctl enable uzbos-gpu.service
+
+          echo "--> 7. LightDM, Alifbo, Fon va 8-qirrali Terminal yulduzi..."
           sudo tee /build/rootfs/etc/lightdm/lightdm-gtk-greeter.conf > /dev/null << 'GREET_EOF'
           [greeter]
+          theme-name = Arc-Dark
+          icon-theme-name = Papirus-Dark
           background = /usr/share/backgrounds/uzbos/fon.jpg
-          default-user-image = /usr/share/pixmaps/uzbos-logo.svg
+          default-user-image = /usr/share/pixmaps/uzbos-logo.png
           GREET_EOF
 
           sudo tee /build/rootfs/etc/lightdm/lightdm.conf.d/01-uzbos.conf > /dev/null << 'AUTO_EOF'
@@ -108,14 +213,45 @@ jobs:
           keycode 49 = ccedilla Ccedilla
           KEY_EOF
 
-          sudo tee /build/rootfs/etc/xdg/autostart/uzbos-keys.desktop > /dev/null << 'AUTO_KEY'
+          sudo tee /build/rootfs/usr/local/bin/uzbos-session-init > /dev/null << 'SESS_EOF'
+          #!/bin/bash
+          sleep 2
+          for p in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image'); do
+              xfconf-query -c xfce4-desktop -p "$p" -s /usr/share/backgrounds/uzbos/fon.jpg 2>/dev/null || true
+          done
+          xfdesktop --reload 2>/dev/null || true
+          xmodmap /etc/uzbos_xmodmap 2>/dev/null || true
+          chmod +x ~/Desktop/*.desktop 2>/dev/null || true
+          gio set ~/Desktop/*.desktop metadata::trusted true 2>/dev/null || true
+          SESS_EOF
+          sudo chmod +x /build/rootfs/usr/local/bin/uzbos-session-init
+
+          sudo tee /build/rootfs/etc/xdg/autostart/uzbos-init.desktop > /dev/null << 'AUTO_INIT'
           [Desktop Entry]
           Type=Application
-          Name=UZBos Keyboard
-          Exec=xmodmap /etc/uzbos_xmodmap
+          Name=UZBos Session Init
+          Exec=/usr/local/bin/uzbos-session-init
           Hidden=false
-          AUTO_KEY
+          AUTO_INIT
 
+          sudo tee /build/rootfs/etc/uzbos_art.txt > /dev/null << 'ART_EOF'
+                 /\
+           __   /  \   __
+           \ \ / /\ \ / /
+            \ V /  \ V /
+            / /\ \  / /\
+           /_/  \ \/  \_\
+                 \  /
+                  \/
+            ╔═════════════════╗
+            ║   U Z B o s     ║
+            ║   L I T E  v1.1 ║
+            ╚═════════════════╝
+              [ Milliy Tizim ]
+          ART_EOF
+          echo "neofetch --ascii /etc/uzbos_art.txt --ascii_colors 4 3 2 1" | sudo tee -a /build/rootfs/etc/bash.bashrc > /dev/null
+
+          echo "--> 8. UZBos dasturlari va Calamares ruxsatlari..."
           sudo tee /build/rootfs/UZBos/uzbos-runner.sh > /dev/null << 'RUN_EOF'
           #!/bin/bash
           export WINEDEBUG=-all
@@ -127,7 +263,7 @@ jobs:
           #!/bin/bash
           sync
           echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
-          notify-send "UZBos Tezlatgich" "Xotira tozalandi!" -i /usr/share/pixmaps/uzbos-logo.svg
+          notify-send "UZBos Tezlatgich" "Xotira tozalandi!" -i /usr/share/pixmaps/uzbos-logo.png
           CLEAN_EOF
           sudo chmod +x /build/rootfs/usr/local/bin/uzbos-cleaner
 
@@ -143,119 +279,7 @@ jobs:
           ABOUT_EOF
           sudo chmod +x /build/rootfs/usr/local/bin/uzbos-about
 
-          # Calamares X11 xatosiz ishga tushishi uchun maxsus ochgich
           sudo tee /build/rootfs/usr/local/bin/install-uzbos > /dev/null << 'INST_EOF'
           #!/bin/bash
-          xhost +local: >/dev/null 2>&1 || true
-          sudo -E calamares
-          INST_EOF
-          sudo chmod +x /build/rootfs/usr/local/bin/install-uzbos
-
-          # Calamares brending nomini UZBos Lite ga o'zgartirish
-          sudo sed -i 's/Debian/UZBos Lite/g' /build/rootfs/etc/calamares/branding/*/branding.desc /build/rootfs/usr/share/calamares/branding/*/branding.desc 2>/dev/null || true
-
-          sudo tee /build/rootfs/etc/skel/Desktop/Boshlash.txt > /dev/null << 'TXT_EOF'
-          Qadrli Foydalanuvchi!
-          Men bu UZBos tizimini Özbekiston uçun yaratdim.
-          Tizimda quyidagi imkoniyatlar bor:
-          1. Yangi 28 harfli Özbekiston Alifbosi: Öö Ğğ Şş Çç
-          2. Windows (.exe) dasturlari bilan işlaş
-          3. Ultra-yengil tezlik
-          4. Milliy Registon dizayni
-          5. Bepul LibreOffice paketi (Writer, Calc, Impress)
-
-          Muallif: Abdumalik Abduhakimov. E'tiboringiz uçun raxmat!
-          TXT_EOF
-
-          sudo tee /build/rootfs/etc/skel/Desktop/uzbos-cleaner.desktop > /dev/null << 'DESK_EOF'
-          [Desktop Entry]
-          Type=Application
-          Name=UZBos Tezlatgich
-          Exec=/usr/local/bin/uzbos-cleaner
-          Icon=/usr/share/pixmaps/uzbos-logo.svg
-          Terminal=false
-          DESK_EOF
-
-          sudo tee /build/rootfs/etc/skel/Desktop/uzbos-about.desktop > /dev/null << 'DESK_EOF2'
-          [Desktop Entry]
-          Type=Application
-          Name=UZBos Haqida
-          Exec=/usr/local/bin/uzbos-about
-          Icon=/usr/share/pixmaps/uzbos-logo.svg
-          Terminal=false
-          DESK_EOF2
-
-          sudo tee /build/rootfs/etc/skel/Desktop/install-uzbos.desktop > /dev/null << 'DESK_INST'
-          [Desktop Entry]
-          Type=Application
-          Name=UZBos O'rnatish (SSD/HDD)
-          Comment=UZBos Lite tizimini doimiy diskka o'rnatish
-          Exec=/usr/local/bin/install-uzbos
-          Icon=/usr/share/pixmaps/uzbos-logo.svg
-          Terminal=false
-          Categories=System;
-          DESK_INST
-          sudo chmod +x /build/rootfs/etc/skel/Desktop/*.desktop
-
-          echo "uzbos" | sudo tee /build/rootfs/etc/hostname > /dev/null
-          echo "127.0.1.1 uzbos" | sudo tee -a /build/rootfs/etc/hosts > /dev/null
-          echo "UZBos Lite v1.1" | sudo tee /build/rootfs/etc/issue > /dev/null
-          sudo tee /build/rootfs/etc/os-release > /dev/null << 'OS_EOF'
-          NAME="UZBos"
-          VERSION="1.1 Lite"
-          ID="uzbos"
-          PRETTY_NAME="UZBos Lite v1.1"
-          OS_EOF
-          echo "UZBos Lite v1.1" | sudo tee /build/iso/.disk/info > /dev/null
-
-          sudo chroot /build/rootfs groupadd -r autologin || true
-          sudo chroot /build/rootfs useradd -m -u 1000 -s /bin/bash -G sudo,audio,video,netdev,plugdev,autologin demo
-          sudo chroot /build/rootfs bash -c "echo 'demo:demo' | chpasswd"
-          sudo chroot /build/rootfs bash -c "echo 'root:demo' | chpasswd"
-          echo "demo ALL=(ALL) NOPASSWD: ALL" | sudo tee /build/rootfs/etc/sudoers.d/uzbos > /dev/null
-          sudo chmod 440 /build/rootfs/etc/sudoers.d/uzbos
-          sudo cp -r /build/rootfs/etc/skel/. /build/rootfs/home/demo/
-          sudo chroot /build/rootfs chown -R demo:demo /home/demo
-
-          # Tekshiruv: agar demo, xfce4, lightdm yoki calamares bo'lmasa jarayon to'xtaydi
-          sudo chroot /build/rootfs id demo
-          sudo chroot /build/rootfs bash -c "test -e /usr/bin/xfce4-session && test -e /usr/sbin/lightdm && test -e /usr/bin/calamares && test -e /usr/bin/wine"
-
-          sudo chroot /build/rootfs apt-get clean
-          sudo rm -f /build/rootfs/usr/sbin/policy-rc.d
-
-          sudo umount -lf /build/rootfs/dev/pts || true
-          sudo umount -lf /build/rootfs/dev || true
-          sudo umount -lf /build/rootfs/proc || true
-          sudo umount -lf /build/rootfs/sys || true
-
-          sudo cp /build/rootfs/boot/vmlinuz* /build/iso/live/vmlinuz
-          sudo cp /build/rootfs/boot/initrd.img* /build/iso/live/initrd.img
-
-          if [ -f "boot.jpg" ]; then
-              sudo convert boot.jpg /build/iso/boot/grub/uzbos-boot.png 2>/dev/null || true
-          fi
-
-          sudo tee /build/iso/boot/grub/grub.cfg > /dev/null << 'GRUB_EOF'
-          set default="0"
-          set timeout=3
-          insmod png
-          if [ -f /boot/grub/uzbos-boot.png ]; then
-              background_image /boot/grub/uzbos-boot.png
-          fi
-
-          menuentry "UZBos Lite v1.1 Live" {
-              linux /live/vmlinuz boot=live ---
-              initrd /live/initrd.img
-          }
-          GRUB_EOF
-
-          sudo mksquashfs /build/rootfs /build/iso/live/filesystem.squashfs -comp gzip
-          sudo grub-mkrescue -o UZBos-Lite-v1.1-Taqdimot.iso /build/iso
-          sudo chmod 644 UZBos-Lite-v1.1-Taqdimot.iso
-
-      - name: Tayyor ISO faylni yuklash
-        uses: actions/upload-artifact@v4
-        with:
-          name: UZBos-Lite-v1.1-Taqdimot-ISO
-          path: UZBos-Lite-v1.1-Taqdimot.iso
+          xhost +SI:localuser:root >/dev/null 2>&1 || xhost +local: >/dev/null 2>&1 || true
+          sudo -E calamare
