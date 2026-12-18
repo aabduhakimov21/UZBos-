@@ -19,11 +19,8 @@ jobs:
         run: |
           set -e
           sudo mkdir -p /build/rootfs /build/iso/live /build/iso/boot/grub /build/iso/.disk
-
-          echo "--> 1. Debian 12 (32-bit) bazasi yuklanmoqda..."
           sudo debootstrap --arch=i386 bookworm /build/rootfs http://deb.debian.org/debian/
 
-          echo "--> 2. Barcha drayverlar uchun non-free-firmware omborlari yoqilmoqda..."
           sudo tee /build/rootfs/etc/apt/sources.list > /dev/null << 'SRC_EOF'
           deb http://deb.debian.org/debian/ bookworm main contrib non-free non-free-firmware
           deb http://deb.debian.org/debian/ bookworm-updates main contrib non-free non-free-firmware
@@ -40,8 +37,6 @@ jobs:
           sudo mount -t sysfs sysfs /build/rootfs/sys
 
           echo "grub-pc grub-pc/install_devices_empty boolean true" | sudo chroot /build/rootfs debconf-set-selections
-
-          echo "--> 3. Barcha drayverlar, Zamonaviy UI, Dasturlar va Calamares o'rnatilmoqda..."
           sudo chroot /build/rootfs apt-get update
           sudo DEBIAN_FRONTEND=noninteractive chroot /build/rootfs apt-get install -y --no-install-recommends \
             linux-image-686 live-boot systemd-sysv sudo locales pciutils \
@@ -63,7 +58,6 @@ jobs:
           sudo chroot /build/rootfs systemctl enable bluetooth || true
           sudo chroot /build/rootfs update-alternatives --set x-session-manager /usr/bin/xfce4-session || true
 
-          echo "--> 4. Rasmlar va SVG nishonlar tayyorlanmoqda..."
           sudo mkdir -p /build/rootfs/usr/share/backgrounds/uzbos /build/rootfs/usr/share/pixmaps /build/rootfs/UZBos /build/rootfs/etc/skel/Desktop /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml /build/rootfs/etc/xdg/xfce4/panel /build/rootfs/etc/xdg/autostart /build/rootfs/etc/lightdm/lightdm.conf.d /build/rootfs/etc/X11/xorg.conf.d
 
           if [ -f "fon.jpg" ]; then
@@ -85,7 +79,6 @@ jobs:
           fi
           sudo convert -background none -resize 64x64 /build/rootfs/usr/share/pixmaps/uzbos-logo.svg /build/rootfs/usr/share/pixmaps/uzbos-logo.png 2>/dev/null || sudo cp /build/rootfs/usr/share/pixmaps/uzbos-logo.svg /build/rootfs/usr/share/pixmaps/uzbos-logo.png
 
-          echo "--> 5. Zorin / Windows 10 uslubidagi yagona pastki panel va Arc-Dark dizayni..."
           sudo tee /build/rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml > /dev/null << 'XSET_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <channel name="xsettings" version="1.0">
@@ -156,7 +149,6 @@ jobs:
           favorites=xfce4-web-browser.desktop,libreoffice-writer.desktop,xfce4-terminal.desktop,thunar.desktop
           WHISK_EOF
 
-          echo "--> 6. Intel 945 Glamor muammosini avtomatik tuzatuvchi himoya..."
           sudo tee /build/rootfs/etc/X11/Xwrapper.config > /dev/null << 'XWRAP_EOF'
           allowed_users=anybody
           needs_root_rights=yes
@@ -180,17 +172,14 @@ jobs:
           [Unit]
           Description=UZBos Legacy Intel GPU Fix
           Before=lightdm.service
-
           [Service]
           Type=oneshot
           ExecStart=/usr/local/bin/uzbos-gpu-fix
-
           [Install]
           WantedBy=multi-user.target
           GPUSVC_EOF
           sudo chroot /build/rootfs systemctl enable uzbos-gpu.service
 
-          echo "--> 7. LightDM, Alifbo, Fon va 8-qirrali Terminal yulduzi..."
           sudo tee /build/rootfs/etc/lightdm/lightdm-gtk-greeter.conf > /dev/null << 'GREET_EOF'
           [greeter]
           theme-name = Arc-Dark
@@ -251,7 +240,6 @@ jobs:
           ART_EOF
           echo "neofetch --ascii /etc/uzbos_art.txt --ascii_colors 4 3 2 1" | sudo tee -a /build/rootfs/etc/bash.bashrc > /dev/null
 
-          echo "--> 8. UZBos dasturlari va Calamares ruxsatlari..."
           sudo tee /build/rootfs/UZBos/uzbos-runner.sh > /dev/null << 'RUN_EOF'
           #!/bin/bash
           export WINEDEBUG=-all
@@ -282,4 +270,108 @@ jobs:
           sudo tee /build/rootfs/usr/local/bin/install-uzbos > /dev/null << 'INST_EOF'
           #!/bin/bash
           xhost +SI:localuser:root >/dev/null 2>&1 || xhost +local: >/dev/null 2>&1 || true
-          sudo -E calamare
+          sudo -E calamares
+          INST_EOF
+          sudo chmod +x /build/rootfs/usr/local/bin/install-uzbos
+
+          sudo sed -i 's/Debian/UZBos Lite/g' /build/rootfs/etc/calamares/branding/*/branding.desc /build/rootfs/usr/share/calamares/branding/*/branding.desc 2>/dev/null || true
+
+          sudo tee /build/rootfs/etc/skel/Desktop/Boshlash.txt > /dev/null << 'TXT_EOF'
+          Qadrli Foydalanuvchi!
+          Men bu UZBos tizimini Özbekiston uçun yaratdim.
+          1. Yangi 28 harfli Alifbo: Öö Ğğ Şş Çç
+          2. Windows (.exe) dasturlari bilan işlaş
+          3. Zamonaviy Arc-Dark va Registon dizayni
+          4. Bepul LibreOffice, VLC, GIMP va Firefox
+          Muallif: Abdumalik Abduhakimov. E'tiboringiz uçun raxmat!
+          TXT_EOF
+
+          sudo tee /build/rootfs/etc/skel/Desktop/uzbos-cleaner.desktop > /dev/null << 'DESK_EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=UZBos Tezlatgich
+          Exec=/usr/local/bin/uzbos-cleaner
+          Icon=/usr/share/pixmaps/uzbos-logo.png
+          Terminal=false
+          DESK_EOF
+
+          sudo tee /build/rootfs/etc/skel/Desktop/uzbos-about.desktop > /dev/null << 'DESK_EOF2'
+          [Desktop Entry]
+          Type=Application
+          Name=UZBos Haqida
+          Exec=/usr/local/bin/uzbos-about
+          Icon=/usr/share/pixmaps/uzbos-logo.png
+          Terminal=false
+          DESK_EOF2
+
+          sudo tee /build/rootfs/etc/skel/Desktop/install-uzbos.desktop > /dev/null << 'DESK_INST'
+          [Desktop Entry]
+          Type=Application
+          Name=UZBos O'rnatish (SSD/HDD)
+          Exec=/usr/local/bin/install-uzbos
+          Icon=/usr/share/pixmaps/uzbos-logo.png
+          Terminal=false
+          DESK_INST
+          sudo chmod +x /build/rootfs/etc/skel/Desktop/*.desktop
+
+          echo "uzbos" | sudo tee /build/rootfs/etc/hostname > /dev/null
+          echo "127.0.1.1 uzbos" | sudo tee -a /build/rootfs/etc/hosts > /dev/null
+          echo "UZBos Lite v1.1" | sudo tee /build/rootfs/etc/issue > /dev/null
+          sudo tee /build/rootfs/etc/os-release > /dev/null << 'OS_EOF'
+          NAME="UZBos"
+          VERSION="1.1 Lite"
+          ID="uzbos"
+          PRETTY_NAME="UZBos Lite v1.1"
+          OS_EOF
+          echo "UZBos Lite v1.1" | sudo tee /build/iso/.disk/info > /dev/null
+
+          sudo chroot /build/rootfs groupadd -r autologin || true
+          sudo chroot /build/rootfs useradd -m -u 1000 -s /bin/bash -G sudo,audio,video,netdev,plugdev,autologin demo
+          sudo chroot /build/rootfs bash -c "echo 'demo:demo' | chpasswd"
+          sudo chroot /build/rootfs bash -c "echo 'root:demo' | chpasswd"
+          echo "demo ALL=(ALL) NOPASSWD: ALL" | sudo tee /build/rootfs/etc/sudoers.d/uzbos > /dev/null
+          sudo chmod 440 /build/rootfs/etc/sudoers.d/uzbos
+          sudo cp -r /build/rootfs/etc/skel/. /build/rootfs/home/demo/
+          sudo chroot /build/rootfs chown -R demo:demo /home/demo
+
+          sudo chroot /build/rootfs id demo
+          sudo chroot /build/rootfs bash -c "test -e /usr/bin/xfce4-session && test -e /usr/sbin/lightdm && test -e /usr/bin/calamares && test -e /usr/bin/wine"
+
+          sudo chroot /build/rootfs apt-get clean
+          sudo rm -f /build/rootfs/usr/sbin/policy-rc.d
+
+          sudo umount -lf /build/rootfs/dev/pts || true
+          sudo umount -lf /build/rootfs/dev || true
+          sudo umount -lf /build/rootfs/proc || true
+          sudo umount -lf /build/rootfs/sys || true
+
+          sudo cp /build/rootfs/boot/vmlinuz* /build/iso/live/vmlinuz
+          sudo cp /build/rootfs/boot/initrd.img* /build/iso/live/initrd.img
+
+          if [ -f "boot.jpg" ]; then
+              sudo convert boot.jpg /build/iso/boot/grub/uzbos-boot.png 2>/dev/null || true
+          fi
+
+          sudo tee /build/iso/boot/grub/grub.cfg > /dev/null << 'GRUB_EOF'
+          set default="0"
+          set timeout=3
+          insmod png
+          if [ -f /boot/grub/uzbos-boot.png ]; then
+              background_image /boot/grub/uzbos-boot.png
+          fi
+
+          menuentry "UZBos Lite v1.1 Live" {
+              linux /live/vmlinuz boot=live ---
+              initrd /live/initrd.img
+          }
+          GRUB_EOF
+
+          sudo mksquashfs /build/rootfs /build/iso/live/filesystem.squashfs -comp xz -b 1048576
+          sudo grub-mkrescue -o UZBos-Lite-v1.1-Taqdimot.iso /build/iso
+          sudo chmod 644 UZBos-Lite-v1.1-Taqdimot.iso
+
+      - name: Tayyor ISO faylni yuklash
+        uses: actions/upload-artifact@v4
+        with:
+          name: UZBos-Lite-v1.1-Taqdimot-ISO
+          path: UZBos-Lite-v1.1-Taqdimot.iso
